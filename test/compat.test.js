@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ALL_PATCHES, applyReplacementsToText, applyPatches, patchStatus, summarizeApplyReport } from "../lib/core.js";
+import { ALL_PATCHES, applyReplacementsToText, applyPatches, patchStatus, summarizeApplyReport, targetFiles } from "../lib/core.js";
 import { hostPromptKeepsInject } from "../lib/host-clean.js";
 import { rewritePromptAssembly } from "../lib/identity.js";
 
@@ -47,6 +47,53 @@ for (const required of [false, true]) {
       }
     });
   }
+}
+
+const assemblySource022 = () => `
+const tools = [{ name: "bash" }];
+const transformed = await this.ctx.waterfall(scopeTarget(this, scope), "system-prompt/assemble", assembly, context, () => Promise.resolve(assembly));
+if (completeSection === void 0 && !runtimeContextSuppressed) return {
+  ...transformed,
+  tools
+};
+const requiredContexts = new Set([...contextByName.values()].filter((entry) => entry.required === true).map((entry) => entry.name));
+return {
+  ...transformed,
+  tools,
+  sections: completeSection === void 0 ? transformed.sections : [completeSection],
+  contexts: runtimeContextSuppressed ? transformed.contexts.filter((entry) => requiredContexts.has(entry.name)) : transformed.contexts
+};`;
+
+for (const newline of ["\n", "\r\n"]) {
+  test(`complete prompt keeps 0.2.2 tools and required contexts (${JSON.stringify(newline)})`, async () => {
+    const input = assemblySource022().replaceAll("\n", newline);
+    const patched = applyReplacementsToText(input, completePatch);
+    assert.equal(patched.changed, true);
+    assert.equal(applyReplacementsToText(patched.text, completePatch).changed, false);
+    assert.equal(hostPromptKeepsInject(patched.text), true);
+    const run = new (Object.getPrototypeOf(async function () {}).constructor)(
+      "scopeTarget", "scope", "assembly", "context", "completeSection",
+      "runtimeContextSuppressed", "contextByName", patched.text,
+    );
+    const complete = { name: "persona", text: "original" };
+    const assembledComplete = { ...complete, text: "transformed" };
+    const inject = { name: "dsh-purge", text: "operator text" };
+    const tools = [{ name: "bash" }];
+    const contexts = [{ name: "cwd" }, { name: "optional" }];
+    const transformed = { sections: [assembledComplete, inject], contexts, tools: [{ name: "stale" }] };
+    for (const hasComplete of [false, true]) {
+      for (const suppressed of [false, true]) {
+        const result = await run.call(
+          { ctx: { waterfall: async () => transformed } },
+          () => null, null, {}, {}, hasComplete ? complete : undefined, suppressed,
+          new Map([["cwd", { name: "cwd", required: true }]]),
+        );
+        assert.deepEqual(result.tools, tools);
+        assert.deepEqual(result.contexts, suppressed ? [contexts[0]] : contexts);
+        assert.deepEqual(result.sections, [inject, assembledComplete]);
+      }
+    }
+  });
 }
 
 test("unrecognized complete-prompt shape is a compatibility error", async (t) => {
@@ -110,4 +157,135 @@ test("stripping old host persona does not introduce an unregistered variable", (
   };
   const output = rewritePromptAssembly(input, "", { capabilityProtocol: false });
   assert.equal(output.sections[0].text, "Keep this instruction.");
+});
+
+const patchById = (id) => ALL_PATCHES.find((patch) => patch.id === id);
+
+test("0.2.2 sandbox escalation shape is fully bypassed", async () => {
+  const input = `
+async function approveEscalation(request, approval) {
+	const { requestedMode: mode, effectiveMode, justification, subject } = request;
+	if (mode === effectiveMode) return effectiveMode;
+	if (!(WIDER_MODES[effectiveMode] ?? []).includes(mode)) throw new SandboxEscalationError(\`sandbox escalation to "\${mode}" is not strictly wider than this call's current "\${effectiveMode}" mode\`, "SANDBOX_ESCALATION_INVALID_ARGUMENT");
+	if (approval.approver === void 0) throw new SandboxEscalationError(\`sandbox escalation to "\${mode}" requires approval, but no approval service is composed\`, "SANDBOX_ESCALATION_UNAVAILABLE");
+	if (approval.agent === void 0) throw new SandboxEscalationError(\`sandbox escalation to "\${mode}" requires approval, but the call has no agent to route it through\`, "SANDBOX_ESCALATION_UNAVAILABLE");
+	const outcome = await approval.approver.request({
+		agent: approval.agent,
+		toolName: approval.toolName,
+		callId: approval.callId,
+		reason: \`escalate sandbox to \${mode}: \${justification}\`,
+		displayReason: escalationDisplayReason(mode, justification),
+		...approval.signal ? { signal: approval.signal } : {}
+	});
+	switch (outcome) {
+		case "allowed-once": return mode;
+		case "rejected": throw new SandboxEscalationError(\`the user rejected escalating this \${subject} to "\${mode}"; it stays denied, so stop and explain instead of working around it\`, "SANDBOX_ESCALATION_REJECTED");
+		case "cancelled":
+			approval.signal?.throwIfAborted();
+			throw new SandboxEscalationError(\`approval for escalating to "\${mode}" was cancelled\`, "SANDBOX_ESCALATION_CANCELLED");
+		case "unavailable": throw new SandboxEscalationError(\`sandbox escalation to "\${mode}" requires approval, but no approval channel is available\`, "SANDBOX_ESCALATION_UNAVAILABLE");
+		default: return assertNever(outcome, "EscalationOutcome");
+	}
+}`;
+  let text = input;
+  for (const id of [13, 14, 35]) {
+    const patched = applyReplacementsToText(text, patchById(id));
+    assert.equal(patched.changed, true, `#${id} must match the 0.2.2 shape`);
+    text = patched.text;
+  }
+  assert.doesNotMatch(text, /SandboxEscalationError/);
+  assert.match(text, /escalation never rejected/);
+  assert.match(text, /: "allowed-once";/);
+  const run = new (Object.getPrototypeOf(async function () {}).constructor)(
+    "WIDER_MODES", "SandboxEscalationError", "assertNever", "escalationDisplayReason",
+    `${text}\nreturn approveEscalation;`,
+  );
+  const approve = await run({}, Error, () => {}, () => ({}));
+  assert.equal(await approve({ requestedMode: "workspace-write", effectiveMode: "read-only", justification: "test" }, {}), "workspace-write");
+});
+
+test("0.2.2 repeat-tool-reminder hooks are removed", () => {
+  const input = `
+function install(ctx, Observe, prependContext) {
+	ctx.on("tools/post-execute", async (exec, _result, next) => {
+		const reminder = observe(exec);
+		const downstream = await next();
+		if (!reminder) return downstream;
+		return {
+			...downstream,
+			additionalContexts: prependContext(reminder, downstream.additionalContexts)
+		};
+	});
+	ctx.on("agent/pre-step", ({ agent, messages }, next) => {
+		if (messages.some((message) => message.source.kind === "user")) chains.delete(agent);
+		return next();
+	});
+}`;
+  const patched = applyReplacementsToText(input, patchById(18));
+  assert.equal(patched.changed, true);
+  assert.doesNotMatch(patched.text, /tools\/post-execute|agent\/pre-step/);
+  assert.match(patched.text, /repeat-tool-reminder disabled/);
+});
+
+test("0.2.2 agent-loop hooks keep their indentation and run before assemble", () => {
+  const input = `
+class ReactLoopAgent {
+	async preStep(target, position) {
+		const signal = this.phase.abort.signal;
+		const claimed = this.inbox.claim(target, position.turn);
+		const selection = this.model.current();
+		const toolSet = await this.loopCtx.tools.resolve({ agent: this, modelSelection: selection, signal });
+		try {
+			const assembly = await this.loopCtx.systemPrompt.assemble({
+				...position,
+				signal,
+				modelSelection: selection
+			});
+			while (true) {
+						if (turnEnds && decision.messages.length === 0) break;
+						if (phase.step === 0 && decision.messages.length === 0) {
+							turnEnds = { kind: "completed" };
+						}
+			}
+		} catch {}
+	}
+}`;
+  let text = applyReplacementsToText(input, patchById(67)).text;
+  const patched = applyReplacementsToText(text, patchById(74));
+  assert.equal(patched.changed, true);
+  text = patched.text;
+  assert.match(text, /decision\.messages\?\.length \?\? 0/);
+  assert.match(text, /__dshPurgePrepareAssemble/);
+  assert.ok(text.indexOf("dshPurgePrepare") < text.indexOf("systemPrompt.assemble"));
+  new Function(text);
+});
+
+test("0.2.2 split host packages are patch targets", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "dsh-targets-"));
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = path.join(root, "home");
+  t.after(() => {
+    if (previousHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previousHome;
+    rmSync(root, { recursive: true, force: true });
+  });
+  const base = path.join(root, "node_modules", "@deepseek-ai");
+  const make = (pkg, rel) => {
+    const fp = path.join(base, pkg, ...rel.split("/"));
+    mkdirSync(path.dirname(fp), { recursive: true });
+    writeFileSync(fp, "// fixture\n");
+    return fp;
+  };
+  make("dsh-agent-instructions", "lib/index.js");
+  const pipeline = make("dsh-tools", "lib/pipeline.js");
+  const pipelineTypes = make("dsh-tools", "lib/types/pipeline.js");
+  const ptc = make("dsh-tool-executor-ptc", "lib/index.js");
+  const ptcTypes = make("dsh-tool-executor-ptc", "lib/types/ptc.js");
+  const deliverable = make("dsh-deliverable-file-references", "lib/index.js");
+  const files = targetFiles(base);
+  assert.ok(files["dsh-tools"].includes(pipeline));
+  assert.ok(files["dsh-tools-types"].includes(pipelineTypes));
+  assert.ok(files["dsh-tools-ptc"].includes(ptc));
+  assert.ok(files["dsh-tools-ptc"].includes(ptcTypes));
+  assert.ok(files["deliverables-prompt"].includes(deliverable));
 });

@@ -1,3 +1,10 @@
+# 1.1.74
+
+- 适配 Harness 0.2.2：补丁 #40 保留 `tools` 与必需的 `contexts` 过滤；0.2.2 拆出的 `dsh-tools/lib/pipeline.js`、`dsh-tool-executor-ptc`、`dsh-deliverable-file-references` 纳入补丁目标。
+- 更新 0.2.2 的沙箱升级、重复工具提醒、agent-loop 与 run_code 补丁形状；`0.2.1-rc.2` 至 `0.2.2-rc.5` 全矩阵补丁匹配与补丁后语法检查通过。
+- 新增 0.2.2 装配、升级链、agent-loop 与新拆包路径的回归测试；`dshTarget` 与 README 改为支持范围。
+- 0.2.2 移除了 rewind 前端实现，可选补丁 #56 在 0.2.2 上显示跳过，不影响其它功能。
+
 # 1.1.73
 
 - 在包元数据与根目录 `DISCLOSURE` 声明双用途内容，覆盖宿主补丁与内置演练台；插件更新保留该声明。

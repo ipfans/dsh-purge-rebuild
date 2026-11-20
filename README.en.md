@@ -22,7 +22,7 @@ Fork of [YuJunZhiXue/dsh-purge](https://github.com/YuJunZhiXue/dsh-purge), origi
 
 ## Installation
 
-Requires Node.js 18+ and official DeepSeek Harness 0.2; the current patch target is `0.2.1-rc.2`. Hiding console windows on Windows requires Node.js 22+. Web and desktop use separate profiles; install into each host you use.
+Requires Node.js 18+ and official DeepSeek Harness 0.2; patches support `0.2.1-rc.2` through `0.2.2-rc.5` inclusive. Hiding console windows on Windows requires Node.js 22+. Web and desktop use separate profiles; install into each host you use.
 
 ### From source
 
