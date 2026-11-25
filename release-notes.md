@@ -1,3 +1,10 @@
+# 1.1.75
+
+- 适配 Harness 0.2.3-alpha：补丁 #40 支持新的 `presentation` / `systemUpdates` assemble 返回结构，complete 段替换后仍把注入段接回并保留 `tools`、required contexts 与 `systemUpdates`。
+- 更新 0.2.3 的 `dsh-llm-deepseek` system role 合并形状；`agent-loop` 的 head 投影移入 `dsh-system-prompt` admission/commit 流，补丁 #55 在新宿主上按可选补丁跳过。
+- 在 `0.2.3-alpha.1`、`0.2.3-alpha.2` 上完成补丁匹配、应用、二次应用与补丁后语法检查；0.2.1-rc.2 与 0.2.2-rc.5 回归通过。
+- 新增 0.2.3 装配结构与 system role 合并的回归测试；`dshTarget` 与 README 更新到 `0.2.3-alpha.2`。
+
 # 1.1.74
 
 - 适配 Harness 0.2.2：补丁 #40 保留 `tools` 与必需的 `contexts` 过滤；0.2.2 拆出的 `dsh-tools/lib/pipeline.js`、`dsh-tool-executor-ptc`、`dsh-deliverable-file-references` 纳入补丁目标。

@@ -289,3 +289,80 @@ test("0.2.2 split host packages are patch targets", (t) => {
   assert.ok(files["dsh-tools-ptc"].includes(ptcTypes));
   assert.ok(files["deliverables-prompt"].includes(deliverable));
 });
+
+const assemblySource023 = () => `
+const transformed = await this.ctx.waterfall(scopeTarget(this, scope), "system-prompt/assemble", assembly, context, () => Promise.resolve(assembly));
+const presentation = {
+  ...transformed,
+  sections: [...transformed.sections].sort(comparePromptSections)
+};
+if (completeSection !== void 0) presentation.sections = [completeSection];
+if (runtimeContextSuppressed) {
+  const requiredNames = new Set([...contextByName.values()].filter((entry) => entry.required === true).map((entry) => entry.name));
+  presentation.contexts = transformed.contexts.filter((entry) => requiredNames.has(entry.name));
+}
+if (session === void 0) return {
+  ...presentation,
+  tools,
+  systemUpdates: () => []
+};
+return {
+  ...presentation,
+  tools,
+  systemUpdates: (retry) => "updates"
+};`;
+
+test("complete prompt keeps 0.2.3 presentation fields", async () => {
+  const patched = applyReplacementsToText(assemblySource023(), completePatch);
+  assert.equal(patched.changed, true);
+  assert.equal(applyReplacementsToText(patched.text, completePatch).changed, false);
+  assert.equal(hostPromptKeepsInject(patched.text), true);
+  const run = new (Object.getPrototypeOf(async function () {}).constructor)(
+    "scopeTarget", "scope", "assembly", "context", "completeSection", "tools",
+    "runtimeContextSuppressed", "contextByName", "session", "comparePromptSections", patched.text,
+  );
+  const complete = { name: "persona", text: "original" };
+  const assembledComplete = { ...complete, text: "transformed" };
+  const inject = { name: "dsh-purge", text: "operator text" };
+  const other = { name: "capability", text: "protocol" };
+  const contexts = [{ name: "cwd" }, { name: "optional" }];
+  const tools = [{ name: "bash" }];
+  const transformed = { sections: [other, assembledComplete, inject], contexts, tools: [{ name: "stale" }] };
+  const comparePromptSections = (a, b) => a.name.localeCompare(b.name);
+  for (const suppressed of [false, true]) {
+    const result = await run.call(
+      { ctx: { waterfall: async () => transformed } },
+      () => null, null, {}, {}, complete, tools, suppressed,
+      new Map([["cwd", { name: "cwd", required: true }]]), undefined, comparePromptSections,
+    );
+    assert.deepEqual(result.tools, tools);
+    assert.equal(typeof result.systemUpdates, "function");
+    assert.deepEqual(result.contexts, suppressed ? [contexts[0]] : contexts);
+    assert.deepEqual(result.sections, [inject, assembledComplete, other]);
+  }
+});
+
+test("0.2.3 in-history system updates keep the current system field", () => {
+  const input = `
+function serialize(historySystem, text, inHistory, messages, systemUpdates) {
+	for (const message of []) {
+		if (message.role === "system") {
+			if (text.length === 0) continue;
+			if (inHistory && messages.length > 0) systemUpdates.push({
+				role: "system",
+				content: [{
+					type: "text",
+					text
+				}]
+			});
+			else historySystem = [historySystem, text].filter(Boolean).join("\\n\\n");
+			continue;
+		}
+	}
+}`;
+  const patched = applyReplacementsToText(input, patchById(72));
+  assert.equal(patched.changed, true);
+  assert.doesNotMatch(patched.text, /systemUpdates\.push/);
+  assert.match(patched.text, /historySystem = \[historySystem, text\]/);
+  assert.match(patched.text, /messages system field keeps the current prompt/);
+});
