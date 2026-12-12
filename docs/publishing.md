@@ -106,7 +106,7 @@ dsh plugin --profile web add @ipfans/dsh-purge-rebuild
 
 npm 包名改变，CLI 命令仍为 `dsh-purge`，既有数据目录和界面插件 ID 保持不变。
 
-## 0.2.1 / 0.2.2 / 0.2.3 修复与验证边界
+## 0.2.1 / 0.2.2 / 0.2.3 / 0.3.0 修复与验证边界
 
 - #132 / #142：补丁 #40 支持 `requiredContexts` 形状，保留 required 上下文过滤；无法识别的现存目标会报兼容错误并阻止重启，显示补丁号和路径。
 - 0.2.2：补丁 #40 额外保留宿主在瀑布前计算的 `tools`；0.2.2 拆出的 `dsh-tools/lib/pipeline.js`、`dsh-tool-executor-ptc`、`dsh-deliverable-file-references` 已加入补丁目标。
@@ -114,7 +114,12 @@ npm 包名改变，CLI 命令仍为 `dsh-purge`，既有数据目录和界面插
 - 0.2.2 移除了 rewind 前端实现，可选补丁 #56 在 0.2.2 上显示 `skipped`，不影响其它补丁。
 - 0.2.3：assemble 改为 `presentation` + `systemUpdates` 返回结构，补丁 #40 在 complete 段替换后接回注入段，同时保留 `tools`、required contexts 和 `systemUpdates`。
 - 0.2.3：system prompt 的 head 投影移入 `dsh-system-prompt` admission/commit 流，`agent-loop` 不再有 `inHistory`；补丁 #55 保留旧形状，新宿主显示 `skipped`。
-- 支持矩阵：`0.2.1-rc.2`–`0.2.1-rc.5`、`0.2.2-alpha.2`–`0.2.2-alpha.3`、`0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.1`–`0.2.3-alpha.2`。矩阵在临时 npm 安装上跑补丁匹配、应用与 `node --check`，不修改本机 Harness。
+- 0.2.3-alpha.4 / 0.3.0：沙箱升级请求多带执行环境（0.2.3-alpha.4 叫 `environment`，0.3.0 改名 `host`），`reason` / `displayReason` 都按它分支。补丁 #14 按变量名捕获，两种命名都能在"没有审批服务 / agent"时直接放行；旧形状从 0.2.3-alpha.4 起不再命中。
+- 0.3.0：官方 `@deepseek-ai/dsh-client-ui-rewind`、`ctx.rewind` 与 `rewind` Remote 已移除。本插件的会话回退走 `sessionController.fork` / `ctx.sessions`，不依赖它们；可选补丁 #56 / #77 自 0.2.2 起就是 `skipped`。
+- 0.3.0：`{{cwd}}` 提示词变量不再注册（改由 `dsh-working-directory-context` 提供必需上下文）。插件只在宿主注册 `cwd` 时生成目录后缀，行为不变。
+- 红队预设：删除 `@deepseek-ai/dsh-tool-subagent-control/list-agents` 行（0.2.2 起该子路径已移除，`list_agents` 由根入口注册）和 `toolFilter`（0.2.1 起 `dsh-tool-subagent` 配了就抛错）。两者都会让那一行永远起不来、整份预设被标 broken；已有用户预设在启动时自愈删除这两处，其余内容保留。子智能体的叶子约束改由 `maxDepth: 1` 与提示词兜底。
+- 支持矩阵：`0.2.1-rc.2`–`0.2.1-rc.5`、`0.2.2-alpha.2`–`0.2.2-alpha.3`、`0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.1`–`0.2.3-alpha.4`、`0.3.0-alpha.1`–`0.3.0-rc.1`。矩阵在临时 npm 安装上跑补丁匹配、应用与 `node --check`，并核对红队预设每一行可解析，不修改本机 Harness。`0.2.1-rc.2`、`0.2.2-rc.5`、`0.2.3-alpha.2`–`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1` 已在 1.1.76 重跑（含二次应用）；更早的版本沿用此前结果。
+- 桌面专属补丁（#45 / #46 / #82 / #83 / #84）只作用于官方桌面客户端的 shell 文件，npm 包里没有，矩阵覆盖不到；官方 Web / 桌面客户端的实机安装、应用与重启验证尚未进行。
 - #114 / #136：只在宿主注册 `cwd` 时生成目录后缀，静态配置不再依赖它；用户自定义模板原样保留。
 - #142：换包 helper 负责停止进程和重启；宿主不再用固定延时抢先退出。PowerShell 先停止父进程，记录启动、退出、挪包重试和错误。清理识别遗留的 `app.dshpurge-failed-*`；Windows runtime junction 使用安装目录的绝对目标，不再受宿主 cwd 影响。
 - `resources/runtime` 被清空的来源尚未复现。清理回归测试确认符号链接/junction 的共享目标保留；本修改不自动下载或重建官方 runtime。实际目录已缺失时，需要先修复官方安装。

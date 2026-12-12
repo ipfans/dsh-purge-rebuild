@@ -22,7 +22,7 @@ Fork 自 [YuJunZhiXue/dsh-purge](https://github.com/YuJunZhiXue/dsh-purge)，原
 
 ## 安装
 
-需要 Node.js 18+ 和官方 DeepSeek Harness 0.2；补丁适配 `0.2.1-rc.2` 到 `0.2.3-alpha.2`（含两端）。Windows 无闪窗功能需要 Node.js 22+。Web 与桌面端使用各自的 profile，按需分别安装。
+需要 Node.js 18+ 和官方 DeepSeek Harness 0.2 / 0.3；补丁适配 `0.2.1-rc.2` 到 `0.3.0-rc.1`（含两端）。Windows 无闪窗功能需要 Node.js 22+。Web 与桌面端使用各自的 profile，按需分别安装。
 
 ### 从源码安装
 

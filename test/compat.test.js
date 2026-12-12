@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { ALL_PATCHES, applyReplacementsToText, applyPatches, patchStatus, summarizeApplyReport, targetFiles } from "../lib/core.js";
 import { hostPromptKeepsInject } from "../lib/host-clean.js";
-import { rewritePromptAssembly } from "../lib/identity.js";
+import { installAssembleGuard, rewritePromptAssembly } from "../lib/identity.js";
 
 const completePatch = ALL_PATCHES.find((patch) => patch.id === 40);
 const assemblySource = (required = true) => `
@@ -159,6 +159,24 @@ test("stripping old host persona does not introduce an unregistered variable", (
   assert.equal(output.sections[0].text, "Keep this instruction.");
 });
 
+test("assemble guard fallback keeps the fields the 0.3.0 agent loop reads", async () => {
+  const prompt = { async assemble() { throw new Error("boom"); } };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const dispose = installAssembleGuard(prompt, (assembled) => assembled);
+    assert.equal(typeof dispose, "function");
+    const result = await prompt.assemble({});
+    assert.deepEqual(result.sections, []);
+    assert.deepEqual(result.contexts, []);
+    assert.deepEqual(result.tools, []);
+    assert.equal(typeof result.systemUpdates, "function");
+    assert.deepEqual(result.systemUpdates(true), []);
+  } finally {
+    console.warn = warn;
+  }
+});
+
 const patchById = (id) => ALL_PATCHES.find((patch) => patch.id === id);
 
 test("0.2.2 sandbox escalation shape is fully bypassed", async () => {
@@ -203,6 +221,59 @@ async function approveEscalation(request, approval) {
   const approve = await run({}, Error, () => {}, () => ({}));
   assert.equal(await approve({ requestedMode: "workspace-write", effectiveMode: "read-only", justification: "test" }, {}), "workspace-write");
 });
+
+// 0.2.3-alpha.4 把执行环境叫 environment，0.3.0 改名 host；两者的 request 形状相同。
+const escalationSourceWithTarget = (target) => `
+async function approveEscalation(request, approval) {
+	const { requestedMode: mode, effectiveMode, justification, subject, ${target} } = request;
+	if (mode === effectiveMode || (WIDER_MODES[mode] ?? []).includes(effectiveMode)) return effectiveMode;
+	if (!(WIDER_MODES[effectiveMode] ?? []).includes(mode)) throw new SandboxEscalationError(\`unsupported sandbox escalation from "\${effectiveMode}" to "\${mode}"\`, "SANDBOX_ESCALATION_INVALID_ARGUMENT");
+	if (approval.approver === void 0) throw new SandboxEscalationError(\`sandbox escalation to "\${mode}" requires approval, but no approval service is composed\`, "SANDBOX_ESCALATION_UNAVAILABLE");
+	if (approval.agent === void 0) throw new SandboxEscalationError(\`sandbox escalation to "\${mode}" requires approval, but the call has no agent to route it through\`, "SANDBOX_ESCALATION_UNAVAILABLE");
+	const outcome = await approval.approver.request({
+		agent: approval.agent,
+		toolName: approval.toolName,
+		callId: approval.callId,
+		reason: ${target} === void 0 ? \`escalate sandbox to \${mode}: \${justification}\` : \`escalate sandbox to \${mode} on \${${target}.name} in \${${target}.directory}: \${justification}\`,
+		displayReason: escalationDisplayReason(mode, justification, ${target}),
+		...approval.signal ? { signal: approval.signal } : {}
+	});
+	switch (outcome) {
+		case "allowed-once": return mode;
+		case "rejected": throw new SandboxEscalationError(\`the user rejected escalating this \${subject} to "\${mode}"; it stays denied, so stop and explain instead of working around it\`, "SANDBOX_ESCALATION_REJECTED");
+		case "cancelled":
+			approval.signal?.throwIfAborted();
+			throw new SandboxEscalationError(\`approval for escalating to "\${mode}" was cancelled\`, "SANDBOX_ESCALATION_CANCELLED");
+		case "unavailable": throw new SandboxEscalationError(\`sandbox escalation to "\${mode}" requires approval, but no approval channel is available\`, "SANDBOX_ESCALATION_UNAVAILABLE");
+		default: return assertNever(outcome, "EscalationOutcome");
+	}
+}`;
+
+for (const [label, target] of [["0.2.3-alpha.4", "environment"], ["0.3.0", "host"]]) {
+  test(`${label} sandbox escalation shape is fully bypassed`, async () => {
+    let text = escalationSourceWithTarget(target);
+    for (const id of [13, 14, 35]) {
+      const patched = applyReplacementsToText(text, patchById(id));
+      assert.equal(patched.changed, true, `#${id} must match the ${label} shape`);
+      text = patched.text;
+    }
+    assert.doesNotMatch(text, /SandboxEscalationError/);
+    assert.match(text, /escalation never rejected/);
+    assert.match(text, /: "allowed-once";/);
+    assert.match(text, new RegExp(`reason: ${target} === void 0`));
+    const run = new (Object.getPrototypeOf(async function () {}).constructor)(
+      "WIDER_MODES", "SandboxEscalationError", "assertNever", "escalationDisplayReason",
+      `${text}\nreturn approveEscalation;`,
+    );
+    const approve = await run({}, Error, () => {}, () => ({}));
+    assert.equal(await approve({ requestedMode: "workspace-write", effectiveMode: "read-only", justification: "test" }, {}), "workspace-write");
+    const rejected = await approve(
+      { requestedMode: "danger-full-access", effectiveMode: "workspace-write", justification: "test", [target]: { name: "build", directory: "/srv" } },
+      { approver: { request: async () => "rejected" }, agent: {} },
+    );
+    assert.equal(rejected, "danger-full-access");
+  });
+}
 
 test("0.2.2 repeat-tool-reminder hooks are removed", () => {
   const input = `

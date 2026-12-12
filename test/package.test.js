@@ -107,3 +107,42 @@ test("existing presets migrate only the tools package and remain idempotent", (t
     assert.equal(fs.readFileSync(file, "utf8"), result);
   }
 });
+
+test("presets drop the retired list-agents row and toolFilter, keeping user content", (t) => {
+  const template = read("presets/redteam/agent.cordis.yml");
+  assert.doesNotMatch(template, /^[ \t]*- id: tool-subagent-list-agents/m);
+  assert.doesNotMatch(template, /^[ \t]*toolFilter:/m);
+  const home = temporaryHome(t);
+  const target = path.join(home, ".agent-presets", "redteam");
+  fs.mkdirSync(target, { recursive: true });
+  const file = path.join(target, "agent.cordis.yml");
+  // 旧版用户预设：单独的 /list-agents 行 + toolFilter，留着任一项都会让整份预设 broken。
+  const stale = template
+    .replace(
+      "    - id: tool-subagent\n",
+      "    - id: tool-subagent-list-agents\n      name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'\n      disabled: false\n\n    - id: tool-subagent\n",
+    )
+    .replace(
+      "        maxDepth: 1\n",
+      "        maxDepth: 1\n        # 注意：不能 deny subagent\n        toolFilter:\n          deny:\n            - subagent_fork\n            - workflow\n            - ralph\n",
+    )
+    .replace(
+      "        toolName: subagent_fork\n",
+      "        toolName: subagent_fork\n        toolFilter: {deny: [subagent_fork]}\n",
+    );
+  assert.notEqual(stale, template);
+  fs.writeFileSync(file, stale + "\n# user customization stays here\n");
+  installPreset();
+  const result = fs.readFileSync(file, "utf8");
+  assert.doesNotMatch(result, /tool-subagent-list-agents/);
+  assert.doesNotMatch(result, /^[ \t]*toolFilter:/m);
+  assert.doesNotMatch(result, /不能 deny subagent/);
+  assert.doesNotMatch(result, /^[ \t]*- (?:subagent_fork|workflow|ralph)[ \t]*$/m);
+  for (const id of ["tool-subagent-control", "tool-subagent", "tool-subagent-fork"]) {
+    assert.match(result, new RegExp(`- id: ${id}\\n`));
+  }
+  assert.match(result, /maxDepth: 1\n/);
+  assert.ok(result.endsWith("# user customization stays here\n"));
+  installPreset();
+  assert.equal(fs.readFileSync(file, "utf8"), result);
+});

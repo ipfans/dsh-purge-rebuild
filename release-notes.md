@@ -1,3 +1,12 @@
+# 1.1.76
+
+- 适配 Harness `0.3.0-rc.1`：补丁支持范围从 `0.2.1-rc.2`–`0.2.3-alpha.2` 扩到 `0.2.1-rc.2`–`0.3.0-rc.1`（`dshTarget` 与中英文 README 同步）。
+- 补丁 #14 新增执行环境形状（0.2.3-alpha.4 的 `environment`、0.3.0 的 `host`）：没有审批服务或 agent 时仍直接放行，不再因为 `approval.approver` 为空而抛错。
+- 红队预设删除已失效的 `/list-agents` 行（0.2.2 起该子路径已移除）与 `toolFilter`（0.2.1 起 `dsh-tool-subagent` 配了就抛错）；任一项留着都会让那一行起不来、整份预设 broken、模式下拉里消失。已有用户预设启动时自愈，子智能体的叶子约束改由 `maxDepth: 1` 与提示词兜底。
+- assemble 兜底对象补上 `systemUpdates`（0.2.3 起 `agent-loop` 会直接调用），`agent/status` 监听出错不再打挂宿主的 `ctx.emit`。
+- 在 `0.2.1-rc.2`、`0.2.2-rc.5`、`0.2.3-alpha.2`–`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1` 的临时 npm 安装上完成补丁匹配、应用、二次应用、补丁后语法检查与红队预设行解析；新增对应回归测试。
+- 官方 Web / 桌面客户端的实机安装、应用与重启验证尚未进行；桌面专属补丁（#45 / #46 / #82 / #83 / #84）不在 npm 包内，未随本次验证。
+
 # 1.1.75
 
 - 适配 Harness 0.2.3-alpha：补丁 #40 支持新的 `presentation` / `systemUpdates` assemble 返回结构，complete 段替换后仍把注入段接回并保留 `tools`、required contexts 与 `systemUpdates`。
