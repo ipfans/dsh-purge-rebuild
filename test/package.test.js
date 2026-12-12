@@ -109,7 +109,8 @@ test("existing presets migrate only the tools package and remain idempotent", (t
 });
 
 test("presets drop the retired list-agents row and toolFilter, keeping user content", (t) => {
-  const template = read("presets/redteam/agent.cordis.yml");
+  // Windows 检出是 CRLF：先规整成 LF 再插入失效行，后面的断言对换行符不敏感。
+  const template = read("presets/redteam/agent.cordis.yml").replace(/\r\n/g, "\n");
   assert.doesNotMatch(template, /^[ \t]*- id: tool-subagent-list-agents/m);
   assert.doesNotMatch(template, /^[ \t]*toolFilter:/m);
   const home = temporaryHome(t);
