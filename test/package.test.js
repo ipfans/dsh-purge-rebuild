@@ -40,6 +40,13 @@ test("scoped package exports, Cordis references and browser loader agree", () =>
   assert.equal(typeof loaded.factory, "function");
 });
 
+test("declared Harness range matches the documented ceiling and release notes", () => {
+  assert.equal(pkg.dshTarget, ">=0.2.1-rc.2 <=0.3.0-rc.2");
+  assert.match(read("README.md"), /`0\.2\.1-rc\.2` 到 `0\.3\.0-rc\.2`（含两端）/);
+  assert.match(read("README.en.md"), /`0\.2\.1-rc\.2` through `0\.3\.0-rc\.2` inclusive/);
+  assert.equal(read("release-notes.md").split(/\r?\n/)[0], `# ${pkg.version}`);
+});
+
 function temporaryHome(t) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-package-"));
   const previous = process.env.DSH_HOME;

@@ -1,3 +1,13 @@
+# 1.1.77
+
+- 适配 Harness `0.3.0-rc.2`：`dshTarget` 与中英文 README 的支持范围扩到 `0.2.1-rc.2`–`0.3.0-rc.2`。
+- rc.2 的 `agent-loop` 只改 Config 形状：`agents` 从 `z.never()`（配了就抛错）改成已废弃、忽略并告警的 `z.any()`，constructor 改为解构 `{ agents, maxParallelToolCalls }`。本插件不写 `agents` 行、补丁也不碰这段，行为不变。
+- rc.2 拆分了 `app-boot`（`lib/index.js` 约 12.5k 行降到 5.9k 行，新增 `migrate-cua`），补丁 #78 的 `loadOverlayPatches` 锚点仍在原位，仍命中。
+- rc.2 的 `dsh-web-app` 新增 `cua.patch.yml`（computer-use 行）。插件不改这个文件，`cordis.patch.yml` 与 presets 形状未变。
+- rc.2 的桌面主进程不再读取 `DSH_PROFILE`（`main.js` 与宿主包内都找不到该变量和 "cannot determine the boot profile"），#82 的兜底目标已消失，补丁显示 `skipped`；#46 因 #45 的插入已自带 ASCII 处理而 `skipped`。两者都不需要新形状。
+- 在 `0.3.0-rc.1`、`0.3.0-rc.2` 的临时安装上跑完补丁匹配、应用、二次应用（无二次改动）、补丁后 `node --check`（44 个文件）与红队预设 32 行解析；rc.2 另外在 `app.asar` 解包的 `lib/main.js` 上验证桌面补丁（#45 / #83 / #84 命中并通过语法检查）。
+- 官方 Web / 桌面客户端的实机安装、应用与重启验证仍未进行。
+
 # 1.1.76
 
 - 适配 Harness `0.3.0-rc.1`：补丁支持范围从 `0.2.1-rc.2`–`0.2.3-alpha.2` 扩到 `0.2.1-rc.2`–`0.3.0-rc.1`（`dshTarget` 与中英文 README 同步）。

@@ -117,9 +117,12 @@ npm 包名改变，CLI 命令仍为 `dsh-purge`，既有数据目录和界面插
 - 0.2.3-alpha.4 / 0.3.0：沙箱升级请求多带执行环境（0.2.3-alpha.4 叫 `environment`，0.3.0 改名 `host`），`reason` / `displayReason` 都按它分支。补丁 #14 按变量名捕获，两种命名都能在"没有审批服务 / agent"时直接放行；旧形状从 0.2.3-alpha.4 起不再命中。
 - 0.3.0：官方 `@deepseek-ai/dsh-client-ui-rewind`、`ctx.rewind` 与 `rewind` Remote 已移除。本插件的会话回退走 `sessionController.fork` / `ctx.sessions`，不依赖它们；可选补丁 #56 / #77 自 0.2.2 起就是 `skipped`。
 - 0.3.0：`{{cwd}}` 提示词变量不再注册（改由 `dsh-working-directory-context` 提供必需上下文）。插件只在宿主注册 `cwd` 时生成目录后缀，行为不变。
+- 0.3.0-rc.2：`dsh-agent-loop` 的 Config 把 `agents` 从 `z.never()`（配了就抛错）改成已废弃、忽略并告警的 `z.any()`，constructor 改为解构 `{ agents, maxParallelToolCalls }`。插件不写 `agents` 行、补丁也不碰这段，无需适配。
+- 0.3.0-rc.2：`dsh-app-boot` 拆分了实现（`lib/index.js` 约 12.5k 行降到 5.9k 行，新增 `migrate-cua`）。补丁 #78 的 `loadOverlayPatches` 仍在该文件原位，继续命中。
+- 0.3.0-rc.2：`dsh-web-app` 新增 `cua.patch.yml`（computer-use 行），插件不改这个文件；`cordis.patch.yml` 与 presets 未变。桌面主进程与宿主包内都不再有 `DSH_PROFILE`，"cannot determine the boot profile" 也随之消失，补丁 #82 的兜底目标不存在，显示 `skipped`。
 - 红队预设：删除 `@deepseek-ai/dsh-tool-subagent-control/list-agents` 行（0.2.2 起该子路径已移除，`list_agents` 由根入口注册）和 `toolFilter`（0.2.1 起 `dsh-tool-subagent` 配了就抛错）。两者都会让那一行永远起不来、整份预设被标 broken；已有用户预设在启动时自愈删除这两处，其余内容保留。子智能体的叶子约束改由 `maxDepth: 1` 与提示词兜底。
-- 支持矩阵：`0.2.1-rc.2`–`0.2.1-rc.5`、`0.2.2-alpha.2`–`0.2.2-alpha.3`、`0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.1`–`0.2.3-alpha.4`、`0.3.0-alpha.1`–`0.3.0-rc.1`。矩阵在临时 npm 安装上跑补丁匹配、应用与 `node --check`，并核对红队预设每一行可解析，不修改本机 Harness。`0.2.1-rc.2`、`0.2.2-rc.5`、`0.2.3-alpha.2`–`0.2.3-alpha.4`、`0.3.0-alpha.1`、`0.3.0-rc.1` 已在 1.1.76 重跑（含二次应用）；更早的版本沿用此前结果。
-- 桌面专属补丁（#45 / #46 / #82 / #83 / #84）只作用于官方桌面客户端的 shell 文件，npm 包里没有，矩阵覆盖不到；官方 Web / 桌面客户端的实机安装、应用与重启验证尚未进行。
+- 支持矩阵：`0.2.1-rc.2`–`0.2.1-rc.5`、`0.2.2-alpha.2`–`0.2.2-alpha.3`、`0.2.2-rc.1`–`0.2.2-rc.5`、`0.2.3-alpha.1`–`0.2.3-alpha.4`、`0.3.0-alpha.1`–`0.3.0-rc.2`。矩阵在临时 npm 安装上跑补丁匹配、应用与 `node --check`，并核对红队预设每一行可解析，不修改本机 Harness。`0.3.0-rc.1`、`0.3.0-rc.2` 已在 1.1.77 重跑（含二次应用：第二次不再有任何改动；44 个补丁目标文件 `node --check` 通过；红队预设 32 行可解析），`0.2.1-rc.2`、`0.2.2-rc.5`、`0.2.3-alpha.2`–`0.2.3-alpha.4`、`0.3.0-alpha.1` 沿用 1.1.76 结果。
+- 桌面专属补丁（#45 / #46 / #82 / #83 / #84）只作用于官方桌面客户端的 shell 文件，npm 包里没有，矩阵覆盖不到。0.3.0-rc.2 按 `app.asar` 解包的 `lib/main.js` 单独匹配过：#45 / #83 / #84 命中，整份打过补丁的文件通过 `node --check`；#46 因 #45 的插入已自带 ASCII 处理、#82 因上述 `DSH_PROFILE` 消失而 `skipped`，两者都不需要新形状。官方 Web / 桌面客户端的实机安装、应用与重启验证尚未进行。
 - #114 / #136：只在宿主注册 `cwd` 时生成目录后缀，静态配置不再依赖它；用户自定义模板原样保留。
 - #142：换包 helper 负责停止进程和重启；宿主不再用固定延时抢先退出。PowerShell 先停止父进程，记录启动、退出、挪包重试和错误。清理识别遗留的 `app.dshpurge-failed-*`；Windows runtime junction 使用安装目录的绝对目标，不再受宿主 cwd 影响。
 - `resources/runtime` 被清空的来源尚未复现。清理回归测试确认符号链接/junction 的共享目标保留；本修改不自动下载或重建官方 runtime。实际目录已缺失时，需要先修复官方安装。
