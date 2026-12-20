@@ -1,3 +1,12 @@
+# 1.1.78
+
+- 适配 Harness `0.3.0-rc.3`、`0.3.0-rc.4`：`dshTarget` 与中英文 README 的支持范围扩到 `0.2.1-rc.2`–`0.3.0-rc.4`。
+- 核对 `0.3.0-rc.2`–`0.3.0-rc.4` 的升级指引与宿主 diff：没有影响本插件的破坏性升级项；`v0.3.0-rc.2` 的聊天预设工具/目录上下文、CUA 默认值、内置 `computer-use` 技能与旧构建目录清理都不涉及插件补丁目标或所写配置。
+- rc.3 的 `dsh-web-app` / `dsh-sdk-preset` `chat.patch.yml` 新增 `optional-working-directory-context`（`required: false`）与 `tool-registry-native`（`allow: [web_search, web_fetch]`）；`dsh-working-directory-context` 与 `dsh-tool-registry-native` 相应新增 `required` / `allow` 配置。插件不改 chat 预设，也不写这两个配置。
+- rc.3 的 CUA 默认开启、投屏虚拟指针与窗口/输入修复不在插件补丁目标内。rc.4 的 `dsh-tool-bash` 允许省略 `description`（参数校验与 `required` 组织调整），补丁 #33 / #48 的文本锚点仍在；相对 rc.2，补丁目标里只有 `dsh-base/package.json`（版本号）和 `dsh-tool-bash/lib/index.js` 有变化。
+- 在 `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4` 的临时 npm 安装上完成补丁匹配、应用、二次应用无改动、补丁后 47 个 JS 目标文件 `node --check` 与红队预设 32 行解析；rc.4 的 `app.asar` `lib/main.js` 上桌面补丁复验 #45 / #83 / #84 命中并通过语法检查，#46 / #82 `skipped`。
+- 官方 Web / 桌面客户端的实机安装、应用与重启验证仍未进行。
+
 # 1.1.77
 
 - 适配 Harness `0.3.0-rc.2`：`dshTarget` 与中英文 README 的支持范围扩到 `0.2.1-rc.2`–`0.3.0-rc.2`。
